@@ -9,11 +9,12 @@ import {
   buildApiResponse,
   fetchApi,
   MOCK_MODE,
+  notifyDataSync,
   readLocalRepository,
   subscribeDataSync,
   writeLocalRepository,
 } from './apiClient';
-import { productService } from './productService';
+import { PRODUCTS_STORAGE_KEY, productService } from './productService';
 
 export const ORDERS_STORAGE_KEY = 'pawpalace_orders_v1';
 
@@ -97,16 +98,28 @@ const mockOrderRepository: IOrderRepository = {
 const apiOrderRepository: IOrderRepository = {
   getAll: () => fetchApi<OrderDto[]>('/orders'),
   getById: (id) => fetchApi<OrderDto | null>(`/orders/${id}`),
-  create: (payload) =>
-    fetchApi<OrderDto>('/orders', {
+  create: async (payload) => {
+    const res = await fetchApi<OrderDto>('/orders', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  updateStatus: (id, status) =>
-    fetchApi<OrderDto | null>(`/orders/${id}/status`, {
+    });
+    if (res.success) {
+      notifyDataSync(ORDERS_STORAGE_KEY);
+      notifyDataSync(PRODUCTS_STORAGE_KEY);
+    }
+    return res;
+  },
+  updateStatus: async (id, status) => {
+    const res = await fetchApi<OrderDto | null>(`/orders/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
-    }),
+    });
+    if (res.success) {
+      notifyDataSync(ORDERS_STORAGE_KEY);
+      notifyDataSync(PRODUCTS_STORAGE_KEY);
+    }
+    return res;
+  },
 };
 
 export const orderService = {

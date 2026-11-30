@@ -10,6 +10,7 @@ import {
   buildApiResponse,
   fetchApi,
   MOCK_MODE,
+  notifyDataSync,
   readLocalRepository,
   subscribeDataSync,
   writeLocalRepository,
@@ -215,33 +216,48 @@ const mockProductRepository: IProductRepository = {
 
 const apiProductRepository: IProductRepository = {
   getAll: () => fetchApi<ProductDto[]>('/products'),
-  getPublished: () => fetchApi<ProductDto[]>('/products?isPublished=true'),
+  getPublished: () => fetchApi<ProductDto[]>('/products?publishedOnly=true'),
   getBySlug: (slug) => fetchApi<ProductDto | null>(`/products/slug/${slug}`),
   getById: (id) => fetchApi<ProductDto | null>(`/products/${id}`),
-  create: (payload) =>
-    fetchApi<ProductDto>('/products', {
+  create: async (payload) => {
+    const res = await fetchApi<ProductDto>('/products', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  update: (id, payload) =>
-    fetchApi<ProductDto | null>(`/products/${id}`, {
+    });
+    if (res.success) notifyDataSync(PRODUCTS_STORAGE_KEY);
+    return res;
+  },
+  update: async (id, payload) => {
+    const res = await fetchApi<ProductDto | null>(`/products/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
-  togglePublish: (id, isPublished) =>
-    fetchApi<ProductDto | null>(`/products/${id}/publish`, {
+    });
+    if (res.success) notifyDataSync(PRODUCTS_STORAGE_KEY);
+    return res;
+  },
+  togglePublish: async (id, isPublished) => {
+    const res = await fetchApi<ProductDto | null>(`/products/${id}/publish`, {
       method: 'PATCH',
       body: JSON.stringify({ isPublished }),
-    }),
-  remove: (id) =>
-    fetchApi<boolean>(`/products/${id}`, {
+    });
+    if (res.success) notifyDataSync(PRODUCTS_STORAGE_KEY);
+    return res;
+  },
+  remove: async (id) => {
+    const res = await fetchApi<boolean>(`/products/${id}`, {
       method: 'DELETE',
-    }),
-  decrementStock: (items) =>
-    fetchApi<boolean>('/products/decrement-stock', {
+    });
+    if (res.success) notifyDataSync(PRODUCTS_STORAGE_KEY);
+    return res;
+  },
+  decrementStock: async (items) => {
+    const res = await fetchApi<boolean>('/products/decrement-stock', {
       method: 'POST',
       body: JSON.stringify({ items }),
-    }),
+    });
+    if (res.success) notifyDataSync(PRODUCTS_STORAGE_KEY);
+    return res;
+  },
 };
 
 export const productService = {

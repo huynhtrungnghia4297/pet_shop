@@ -11,6 +11,7 @@ import {
   buildApiResponse,
   fetchApi,
   MOCK_MODE,
+  notifyDataSync,
   readLocalRepository,
   subscribeDataSync,
   writeLocalRepository,
@@ -337,30 +338,45 @@ const apiPetRepository: IPetRepository = {
     fetchApi<PetProfileDto | null>(
       `/pets/lookup?phone=${encodeURIComponent(ownerPhone)}&name=${encodeURIComponent(petName)}`
     ),
-  create: (payload) =>
-    fetchApi<PetProfileDto>('/pets', {
+  create: async (payload) => {
+    const res = await fetchApi<PetProfileDto>('/pets', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  update: (id, payload) =>
-    fetchApi<PetProfileDto | null>(`/pets/${id}`, {
+    });
+    if (res.success) notifyDataSync(PETS_STORAGE_KEY);
+    return res;
+  },
+  update: async (id, payload) => {
+    const res = await fetchApi<PetProfileDto | null>(`/pets/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
-    }),
-  addVisitLog: (petId, log) =>
-    fetchApi<PetProfileDto | null>(`/pets/${petId}/visits`, {
+    });
+    if (res.success) notifyDataSync(PETS_STORAGE_KEY);
+    return res;
+  },
+  addVisitLog: async (petId, log) => {
+    const res = await fetchApi<PetProfileDto | null>(`/pets/${petId}/visit-logs`, {
       method: 'POST',
       body: JSON.stringify(log),
-    }),
-  syncFromBooking: (booking, options) =>
-    fetchApi<PetProfileDto>('/pets/sync-from-booking', {
+    });
+    if (res.success) notifyDataSync(PETS_STORAGE_KEY);
+    return res;
+  },
+  syncFromBooking: async (booking, options) => {
+    const res = await fetchApi<PetProfileDto>('/pets/sync-from-booking', {
       method: 'POST',
       body: JSON.stringify({ booking, ...options }),
-    }),
-  remove: (id) =>
-    fetchApi<boolean>(`/pets/${id}`, {
+    });
+    if (res.success) notifyDataSync(PETS_STORAGE_KEY);
+    return res;
+  },
+  remove: async (id) => {
+    const res = await fetchApi<boolean>(`/pets/${id}`, {
       method: 'DELETE',
-    }),
+    });
+    if (res.success) notifyDataSync(PETS_STORAGE_KEY);
+    return res;
+  },
 };
 
 export const petService = {

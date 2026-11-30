@@ -9,11 +9,12 @@ import {
   buildApiResponse,
   fetchApi,
   MOCK_MODE,
+  notifyDataSync,
   readLocalRepository,
   subscribeDataSync,
   writeLocalRepository,
 } from './apiClient';
-import { petService } from './petService';
+import { PETS_STORAGE_KEY, petService } from './petService';
 
 export const BOOKINGS_STORAGE_KEY = 'pawpalace_bookings_v1';
 
@@ -118,20 +119,35 @@ const mockBookingRepository: IBookingRepository = {
 const apiBookingRepository: IBookingRepository = {
   getAll: () => fetchApi<BookingDto[]>('/bookings'),
   getById: (id) => fetchApi<BookingDto | null>(`/bookings/${id}`),
-  create: (payload) =>
-    fetchApi<BookingDto>('/bookings', {
+  create: async (payload) => {
+    const res = await fetchApi<BookingDto>('/bookings', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  updateStatus: (id, status) =>
-    fetchApi<BookingDto | null>(`/bookings/${id}/status`, {
+    });
+    if (res.success) {
+      notifyDataSync(BOOKINGS_STORAGE_KEY);
+      notifyDataSync(PETS_STORAGE_KEY);
+    }
+    return res;
+  },
+  updateStatus: async (id, status) => {
+    const res = await fetchApi<BookingDto | null>(`/bookings/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
-    }),
-  remove: (id) =>
-    fetchApi<boolean>(`/bookings/${id}`, {
+    });
+    if (res.success) {
+      notifyDataSync(BOOKINGS_STORAGE_KEY);
+      notifyDataSync(PETS_STORAGE_KEY);
+    }
+    return res;
+  },
+  remove: async (id) => {
+    const res = await fetchApi<boolean>(`/bookings/${id}`, {
       method: 'DELETE',
-    }),
+    });
+    if (res.success) notifyDataSync(BOOKINGS_STORAGE_KEY);
+    return res;
+  },
 };
 
 export const bookingService = {
