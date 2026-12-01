@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronDown,
   Crown,
+  LayoutDashboard,
   LogOut,
   Menu,
   PawPrint,
@@ -36,7 +37,7 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { totalItems, openDrawer } = useCart();
-  const { member, isAuthenticated, logout } = useAuth();
+  const { member, isAuthenticated, isAdmin, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [memberMenuOpen, setMemberMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -177,6 +178,16 @@ export function Navbar() {
                     </div>
 
                     <div className="mt-1.5 space-y-1">
+                      {isAdmin && (
+                        <Link
+                          href="/admin"
+                          onClick={() => setMemberMenuOpen(false)}
+                          className="flex items-center gap-2.5 rounded-xl bg-indigo-50/70 px-3 py-2 text-sm font-bold text-indigo-700 transition-colors hover:bg-indigo-100"
+                        >
+                          <LayoutDashboard className="h-4 w-4 text-indigo-600" />
+                          <span>Cổng Quản trị (/admin)</span>
+                        </Link>
+                      )}
                       <Link
                         href="/member"
                         onClick={() => setMemberMenuOpen(false)}

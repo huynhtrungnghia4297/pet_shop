@@ -25,21 +25,23 @@ interface FadeInUpProps extends HTMLMotionProps<'div'> {
   delay?: number;
   duration?: number;
   yOffset?: number;
+  scaleFrom?: number;
 }
 
 export function FadeInUp({
   children,
   delay = 0,
-  duration = 0.5,
-  yOffset = 22,
+  duration = 0.55,
+  yOffset = 24,
+  scaleFrom = 0.97,
   className,
   ...rest
 }: FadeInUpProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: yOffset }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
+      initial={{ opacity: 0, y: yOffset, scale: scaleFrom }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.16 }}
       transition={{ duration, delay, ease: [0.22, 1, 0.36, 1] }}
       className={className}
       {...rest}
@@ -64,7 +66,7 @@ export function StaggerContainer({
     <motion.div
       initial="hidden"
       whileInView="visible"
-      viewport={{ once: true, amount: 0.2 }}
+      viewport={{ once: true, amount: 0.12 }}
       variants={{
         hidden: {},
         visible: {
@@ -93,11 +95,12 @@ export function StaggerItem({
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 20 },
+        hidden: { opacity: 0, y: 24, scale: 0.96 },
         visible: {
           opacity: 1,
           y: 0,
-          transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
+          scale: 1,
+          transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] },
         },
       }}
       className={className}
@@ -121,7 +124,7 @@ export function ScaleOnHover({
 }: ScaleOnHoverProps) {
   return (
     <motion.div
-      whileHover={{ y: liftY, scale: 1.01 }}
+      whileHover={{ y: liftY, scale: 1.015 }}
       transition={{ type: 'spring', stiffness: 320, damping: 24 }}
       className={className}
       {...rest}
@@ -131,12 +134,13 @@ export function ScaleOnHover({
   );
 }
 
-interface Tilt3DCardProps {
+export interface Tilt3DCardProps {
   children: ReactNode;
   className?: string;
   maxTilt?: number;
   glare?: boolean;
   glareColor?: string;
+  scaleOnHover?: number;
 }
 
 export function Tilt3DCard({
@@ -144,7 +148,8 @@ export function Tilt3DCard({
   className,
   maxTilt = 8,
   glare = true,
-  glareColor = 'rgba(255, 255, 255, 0.42)',
+  glareColor = 'rgba(224, 242, 254, 0.52)',
+  scaleOnHover = 1.015,
 }: Tilt3DCardProps) {
   const prefersReducedMotion = useReducedMotion();
   const [tiltEnabled, setTiltEnabled] = useState(false);
@@ -161,7 +166,7 @@ export function Tilt3DCard({
 
   const glareX = useTransform(smoothX, [-0.5, 0.5], [0, 100]);
   const glareY = useTransform(smoothY, [-0.5, 0.5], [0, 100]);
-  const glareBackground = useMotionTemplate`radial-gradient(280px circle at ${glareX}% ${glareY}%, ${glareColor}, transparent 75%)`;
+  const glareBackground = useMotionTemplate`radial-gradient(320px circle at ${glareX}% ${glareY}%, ${glareColor}, rgba(255, 255, 255, 0.14) 40%, transparent 75%)`;
 
   useEffect(() => {
     if (typeof window === 'undefined' || prefersReducedMotion) {
@@ -196,7 +201,7 @@ export function Tilt3DCard({
   };
 
   return (
-    <div style={{ perspective: '1000px' }} className={cn('relative', className)}>
+    <div style={{ perspective: '1100px' }} className={cn('relative', className)}>
       <motion.div
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
@@ -210,9 +215,9 @@ export function Tilt3DCard({
               }
             : undefined
         }
-        whileHover={tiltEnabled ? { y: -4 } : undefined}
+        whileHover={tiltEnabled ? { y: -5, scale: scaleOnHover } : undefined}
         transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-        className="relative h-full w-full will-change-transform"
+        className="relative h-full w-full rounded-[inherit] will-change-transform"
       >
         {children}
 
@@ -222,7 +227,7 @@ export function Tilt3DCard({
             style={{ background: glareBackground }}
             animate={{ opacity: isHovered ? 1 : 0 }}
             transition={{ duration: 0.25 }}
-            className="pointer-events-none absolute inset-0 z-20 rounded-[inherit]"
+            className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] mix-blend-soft-light"
           />
         )}
       </motion.div>
@@ -236,6 +241,7 @@ interface Floating3DElementProps {
   delay?: number;
   duration?: number;
   yRange?: number;
+  xRange?: number;
   rotateRange?: number;
 }
 
@@ -243,8 +249,9 @@ export function Floating3DElement({
   children,
   className,
   delay = 0,
-  duration = 4.6,
+  duration = 4.8,
   yRange = 6,
+  xRange = 0,
   rotateRange = 1.5,
 }: Floating3DElementProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -257,6 +264,7 @@ export function Floating3DElement({
     <motion.div
       animate={{
         y: [-yRange, yRange, -yRange],
+        x: xRange ? [-xRange, xRange, -xRange] : 0,
         rotate: [-rotateRange, rotateRange, -rotateRange],
       }}
       transition={{
@@ -269,6 +277,48 @@ export function Floating3DElement({
     >
       {children}
     </motion.div>
+  );
+}
+
+interface FloatingOrbProps {
+  className?: string;
+  delay?: number;
+  duration?: number;
+  yRange?: number;
+  xRange?: number;
+  scaleRange?: [number, number];
+}
+
+export function FloatingOrb({
+  className,
+  delay = 0,
+  duration = 8,
+  yRange = 16,
+  xRange = 12,
+  scaleRange = [1, 1.06],
+}: FloatingOrbProps) {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div aria-hidden="true" className={cn('pointer-events-none', className)} />;
+  }
+
+  return (
+    <motion.div
+      aria-hidden="true"
+      animate={{
+        y: [-yRange, yRange, -yRange],
+        x: [-xRange, xRange, -xRange],
+        scale: [scaleRange[0], scaleRange[1], scaleRange[0]],
+      }}
+      transition={{
+        duration,
+        delay,
+        repeat: Infinity,
+        ease: 'easeInOut',
+      }}
+      className={cn('pointer-events-none will-change-transform', className)}
+    />
   );
 }
 
@@ -342,7 +392,7 @@ export function ShimmerText({ children, className }: ShimmerTextProps) {
   return (
     <span
       className={cn(
-        'animate-shimmer-text inline-block bg-gradient-to-r from-emerald-500 via-sky-500 via-50% to-indigo-600 bg-[length:220%_auto] bg-clip-text text-transparent',
+        'animate-shimmer-text inline-block bg-gradient-to-r from-sky-600 via-teal-500 via-50% to-cyan-600 bg-[length:220%_auto] bg-clip-text text-transparent',
         className
       )}
     >

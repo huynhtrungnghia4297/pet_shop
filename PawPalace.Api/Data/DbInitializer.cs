@@ -125,6 +125,7 @@ public static class DbInitializer
                 Id = Guid.NewGuid(),
                 Username = "admin",
                 Email = "admin@pawpalace.vn",
+                Phone = "02838886868",
                 FullName = "Quản trị viên PawPalace",
                 Role = "SuperAdmin",
                 IsActive = true,
@@ -137,6 +138,80 @@ public static class DbInitializer
             await db.SaveChangesAsync();
             logger.LogInformation("Đã tạo tài khoản quản trị mặc định (admin@pawpalace.vn / Admin@123).");
         }
+        else
+        {
+            var defaultAdmin = await db.AdminUsers.FirstOrDefaultAsync(a => a.Username == "admin");
+            if (defaultAdmin is not null && string.IsNullOrWhiteSpace(defaultAdmin.Phone))
+            {
+                defaultAdmin.Phone = "02838886868";
+                defaultAdmin.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+            }
+        }
+
+        if (!await db.CustomerUsers.AnyAsync())
+        {
+            var memberHasher = new PasswordHasher<CustomerUser>();
+            var member = new CustomerUser
+            {
+                Id = "mem-seed-01",
+                MemberCode = "PP-MEM-2026",
+                FullName = "Nguyễn Trọng Nghĩa",
+                Phone = "0901234567",
+                Email = "nghia@pawpalace.vn",
+                PetName = "Mochi",
+                PetSpecies = PetSpecies.Dog,
+                Points = 150,
+                Tier = "Silver",
+                DiscountPercent = 5,
+                IsActive = true,
+                JoinedAt = Utc("2026-10-15T09:00:00Z"),
+                UpdatedAt = Utc("2026-11-20T14:30:00Z"),
+                PointHistory =
+                [
+                    new MemberPointHistoryItem
+                    {
+                        Id = "ph-03",
+                        Title = "Hoàn thành Combo Tắm Vệ Sinh Toàn Diện",
+                        Description = "Tích điểm dịch vụ Spa cho bé Mochi",
+                        PointsDelta = 30,
+                        Category = "spa",
+                        CreatedAt = Utc("2026-11-20T14:30:00Z")
+                    },
+                    new MemberPointHistoryItem
+                    {
+                        Id = "ph-02",
+                        Title = "Mua Hạt Royal Canin Mini Adult 2kg",
+                        Description = "Tích điểm đơn hàng cửa hàng PawPalace",
+                        PointsDelta = 20,
+                        Category = "shop",
+                        CreatedAt = Utc("2026-11-08T10:15:00Z")
+                    },
+                    new MemberPointHistoryItem
+                    {
+                        Id = "ph-01",
+                        Title = "Quà tặng chào mừng Thành viên mới",
+                        Description = "Thưởng kích hoạt tài khoản PawPalace Club",
+                        PointsDelta = 100,
+                        Category = "bonus",
+                        CreatedAt = Utc("2026-10-15T09:00:00Z")
+                    }
+                ]
+            };
+            member.PasswordHash = memberHasher.HashPassword(member, "pawpalace123");
+
+            db.CustomerUsers.Add(member);
+            await db.SaveChangesAsync();
+            logger.LogInformation("Đã nạp dữ liệu mẫu CustomerUsers (1 thành viên).");
+        }
+
+        logger.LogInformation(
+            "========================================================================\n" +
+            "  [PawPalace API] TÀI KHOẢN QUẢN TRỊ MẶC ĐỊNH (/login -> /admin)\n" +
+            "  • Username / Email / SĐT : admin | admin@pawpalace.vn | 02838886868\n" +
+            "  • Mật khẩu               : Admin@123\n" +
+            "  • Quyền                  : admin (SuperAdmin)\n" +
+            "========================================================================");
     }
 
     private static DateTime Utc(string iso) =>

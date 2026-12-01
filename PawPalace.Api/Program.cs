@@ -64,7 +64,7 @@ builder.Services.AddAuthentication(options =>
                 context.HandleResponse();
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.ContentType = "application/json; charset=utf-8";
-                var payload = ApiResponse<object?>.Fail("Vui lòng đăng nhập tài khoản quản trị (Bearer Token).");
+                var payload = ApiResponse<object?>.Fail("Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập. Vui lòng đăng nhập lại.");
                 await context.Response.WriteAsJsonAsync(payload, new JsonSerializerOptions
                 {
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -75,7 +75,7 @@ builder.Services.AddAuthentication(options =>
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 context.Response.ContentType = "application/json; charset=utf-8";
-                var payload = ApiResponse<object?>.Fail("Bạn không có quyền thực hiện thao tác quản trị này.");
+                var payload = ApiResponse<object?>.Fail("Bạn không có quyền quản trị để thực hiện thao tác này.");
                 await context.Response.WriteAsJsonAsync(payload, new JsonSerializerOptions
                 {
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -90,7 +90,8 @@ builder.Services.AddAuthorizationBuilder()
     {
         if (requireAdminAuth)
         {
-            policy.RequireAuthenticatedUser();
+            policy.RequireAuthenticatedUser()
+                .RequireRole("admin", "SuperAdmin", "ShopAdmin");
         }
         else
         {
@@ -111,7 +112,7 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod()
             .AllowAnyHeader()
             .AllowCredentials()
-            .WithExposedHeaders(TenantResolutionMiddleware.TenantHeaderName);
+            .WithExposedHeaders(TenantResolutionMiddleware.TenantHeaderName, "X-Total-Count");
     });
 });
 

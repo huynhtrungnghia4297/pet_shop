@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/context/AuthContext';
 import { CartProvider } from '@/context/CartContext';
+import { ToastProvider } from '@/context/ToastContext';
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo';
 import './globals.css';
 
@@ -33,10 +34,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="vi" className={beVietnamPro.variable}>
-      <body className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 antialiased">
-        <AuthProvider>
-          <CartProvider>{children}</CartProvider>
-        </AuthProvider>
+      <body className="min-h-screen bg-[#F0F6FA] font-sans text-slate-900 antialiased">
+        <ToastProvider>
+          <AuthProvider>
+            <CartProvider>{children}</CartProvider>
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

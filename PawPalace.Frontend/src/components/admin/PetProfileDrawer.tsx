@@ -18,6 +18,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { useToast } from '@/context/ToastContext';
 import { PET_AVATAR_PRESETS } from '@/data/seedData';
 import { BOOKING_STATUS_META, formatDateVi } from '@/lib/utils';
 import { petService } from '@/services/petService';
@@ -86,6 +87,7 @@ export function PetProfileDrawer({
   });
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -158,13 +160,25 @@ export function PetProfileDrawer({
         if (res.success && res.data) {
           setIsEditing(false);
           setSavedNotice('Đã cập nhật hồ sơ sức khỏe & cân nặng cho bé.');
+          toast.success(`Đã cập nhật hồ sơ bé ${res.data.name}.`, 'Đã lưu hồ sơ CRM');
           onSaved?.(res.data);
+        } else {
+          toast.error(
+            res.message || 'Không thể cập nhật hồ sơ thú cưng.',
+            'Cập nhật thất bại'
+          );
         }
       } else {
         const res = await petService.create(payload);
         if (res.success && res.data) {
+          toast.success(`Đã tạo hồ sơ CRM cho bé ${res.data.name}.`, 'Tạo hồ sơ thành công');
           onSaved?.(res.data);
           onClose();
+        } else {
+          toast.error(
+            res.message || 'Không thể tạo hồ sơ thú cưng mới.',
+            'Tạo hồ sơ thất bại'
+          );
         }
       }
     } finally {
@@ -191,7 +205,16 @@ export function PetProfileDrawer({
         setShowAddVisit(false);
         setVisitForm((prev) => ({ ...prev, staffNote: '' }));
         setSavedNotice('Đã ghi nhận lịch sử chăm sóc mới và cập nhật cân nặng.');
+        toast.success(
+          `Đã thêm nhật ký chăm sóc mới cho bé ${pet.name}.`,
+          'Đã lưu nhật ký'
+        );
         onSaved?.(res.data);
+      } else {
+        toast.error(
+          res.message || 'Không thể lưu nhật ký chăm sóc.',
+          'Lưu nhật ký thất bại'
+        );
       }
     } finally {
       setSaving(false);

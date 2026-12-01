@@ -5,7 +5,7 @@ export interface ApiResponse<T> {
   success: boolean;
   data: T;
   message: string;
-  errors?: string[];
+  errors?: string[] | Record<string, string[]>;
   timestamp: string;
 }
 
@@ -235,6 +235,7 @@ export interface CustomerReview {
 }
 
 export type MemberTier = 'Silver' | 'Gold' | 'Diamond';
+export type UserRole = 'admin' | 'customer' | 'member';
 
 export interface PointHistoryItemDto {
   id: string;
@@ -255,13 +256,15 @@ export interface MemberDto {
   petSpecies?: 'dog' | 'cat';
   points: number;
   tier: MemberTier;
+  membershipTier?: MemberTier;
   discountPercent: number;
+  role?: UserRole;
   joinedAt: string;
   pointHistory: PointHistoryItemDto[];
 }
 
 export interface LoginRequestDto {
-  identifier: string; // Số điện thoại hoặc Email
+  identifier: string; // Số điện thoại, Email hoặc Username
   password: string;
 }
 
@@ -274,9 +277,25 @@ export interface RegisterRequestDto {
   petSpecies?: 'dog' | 'cat';
 }
 
+export interface AuthUserSummaryDto {
+  id: string;
+  username: string;
+  email: string;
+  phone?: string;
+  fullName: string;
+  role: UserRole;
+  tenantKey?: string;
+  lastLoginAt?: string;
+}
+
 export interface AuthResponseDto {
   member: MemberDto;
+  user?: AuthUserSummaryDto;
+  role?: UserRole;
+  token?: string;
   accessToken: string;
+  tokenType?: string;
+  expiresAt?: string;
 }
 
 export type PetGender = 'male' | 'female';

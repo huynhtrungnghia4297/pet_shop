@@ -13,7 +13,7 @@ export const TENANT_ID = process.env.NEXT_PUBLIC_TENANT_ID || 'demo-shop';
 
 export const DATA_SYNC_EVENT = 'pawpalace:data-updated';
 export const ADMIN_TOKEN_STORAGE_KEY = 'pawpalace_admin_token_v1';
-const MEMBER_SESSION_STORAGE_KEY = 'pawpalace_auth_session_v1';
+export const MEMBER_SESSION_STORAGE_KEY = 'pawpalace_auth_session_v1';
 
 export function buildApiResponse<T>(
   data: T,
@@ -32,17 +32,21 @@ export function getStoredAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
 
   try {
+    const rawSession = window.localStorage.getItem(MEMBER_SESSION_STORAGE_KEY);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as {
+        accessToken?: string;
+        token?: string;
+      };
+      const sessionToken = parsed?.accessToken || parsed?.token;
+      if (sessionToken && sessionToken.trim().length > 0) {
+        return sessionToken.trim();
+      }
+    }
+
     const adminToken = window.localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
     if (adminToken && adminToken.trim().length > 0) {
       return adminToken.trim();
-    }
-
-    const rawSession = window.localStorage.getItem(MEMBER_SESSION_STORAGE_KEY);
-    if (rawSession) {
-      const parsed = JSON.parse(rawSession) as { accessToken?: string };
-      if (parsed?.accessToken && parsed.accessToken.trim().length > 0) {
-        return parsed.accessToken.trim();
-      }
     }
   } catch {
     return null;
@@ -64,6 +68,19 @@ export function setAdminAuthToken(token: string | null): void {
   }
 }
 
+export function setRoleCookie(role: string | null): void {
+  if (typeof document === 'undefined') return;
+  try {
+    if (role) {
+      document.cookie = `pawpalace_role=${encodeURIComponent(role)}; path=/; max-age=43200; SameSite=Lax`;
+    } else {
+      document.cookie = 'pawpalace_role=; path=/; max-age=0; SameSite=Lax';
+    }
+  } catch {
+    // Ignore cookie write errors
+  }
+}
+
 /**
  * Dispatches cross-component sync event after live API mutations or local writes
  */
@@ -74,9 +91,48 @@ export function notifyDataSync(key?: string): void {
   );
 }
 
+function getFriendlyStatusMessage(status: number): string {
+  switch (status) {
+    case 400:
+      return 'Thông tin gửi lên chưa hợp lệ. Vui lòng kiểm tra lại dữ liệu.';
+    case 401:
+      return 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.';
+    case 403:
+      return 'Bạn không có quyền thực hiện thao tác này.';
+    case 404:
+      return 'Không tìm thấy dữ liệu yêu cầu.';
+    case 409:
+      return 'Dữ liệu bị trùng lặp trong hệ thống. Vui lòng kiểm tra lại.';
+    case 500:
+    case 502:
+    case 503:
+      return 'Máy chủ PawPalace đang tạm thời bận. Vui lòng thử lại sau ít phút.';
+    default:
+      return `Đã xảy ra lỗi kết nối (mã ${status}). Vui lòng thử lại.`;
+  }
+}
+
+function extractFirstValidationError(
+  errors?: string[] | Record<string, string[]>
+): string | null {
+  if (!errors) return null;
+  if (Array.isArray(errors)) {
+    const first = errors.find((item) => typeof item === 'string' && item.trim());
+    return first?.trim() || null;
+  }
+  for (const list of Object.values(errors)) {
+    if (Array.isArray(list)) {
+      const first = list.find((item) => typeof item === 'string' && item.trim());
+      if (first) return first.trim();
+    }
+  }
+  return null;
+}
+
 /**
  * Generic HTTP Client matching ASP.NET Core Web API JSON (camelCase) contract
  * Automatically attaches X-Tenant-Id and Authorization: Bearer <token> (when present)
+ * Safely catches network errors & extracts clean Vietnamese error messages
  */
 export async function fetchApi<T>(
   endpoint: string,
@@ -102,30 +158,82 @@ export async function fetchApi<T>(
     });
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
-
-  const contentType = response.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) {
-    const payload = (await response.json()) as ApiResponse<T>;
-    if (typeof payload?.success === 'boolean') {
-      return payload;
-    }
-  }
-
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => response.statusText);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch {
     return {
       success: false,
       data: null as T,
-      message: errorText || `API Error (${response.status})`,
+      message:
+        'Không thể kết nối tới máy chủ PawPalace API. Vui lòng kiểm tra kết nối mạng hoặc khởi chạy dịch vụ Backend.',
       timestamp: new Date().toISOString(),
     };
   }
 
-  return (await response.json()) as ApiResponse<T>;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json') || contentType.includes('application/problem+json')) {
+    try {
+      const payload = (await response.json()) as Partial<ApiResponse<T>> & {
+        title?: string;
+        detail?: string;
+      };
+
+      if (typeof payload?.success === 'boolean') {
+        const cleanMessage =
+          (payload.message && payload.message.trim()) ||
+          extractFirstValidationError(payload.errors) ||
+          (payload.success ? 'Thành công' : getFriendlyStatusMessage(response.status));
+
+        return {
+          success: payload.success,
+          data: (payload.data ?? null) as T,
+          message: cleanMessage,
+          errors: payload.errors,
+          timestamp: payload.timestamp || new Date().toISOString(),
+        };
+      }
+
+      if (!response.ok) {
+        const extracted =
+          extractFirstValidationError(payload?.errors) ||
+          payload?.message ||
+          payload?.detail ||
+          getFriendlyStatusMessage(response.status);
+
+        return {
+          success: false,
+          data: null as T,
+          message: extracted,
+          errors: payload?.errors,
+          timestamp: new Date().toISOString(),
+        };
+      }
+
+      return buildApiResponse(payload as unknown as T, 'Thành công', true);
+    } catch {
+      return {
+        success: false,
+        data: null as T,
+        message: getFriendlyStatusMessage(response.status),
+        timestamp: new Date().toISOString(),
+      };
+    }
+  }
+
+  if (!response.ok) {
+    return {
+      success: false,
+      data: null as T,
+      message: getFriendlyStatusMessage(response.status),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  return buildApiResponse(null as T, 'Thành công', true);
 }
 
 /**

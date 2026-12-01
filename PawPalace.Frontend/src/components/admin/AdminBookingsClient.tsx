@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PetProfileDrawer } from '@/components/admin/PetProfileDrawer';
+import { useToast } from '@/context/ToastContext';
 import { BOOKING_STATUS_META, formatDateVi, formatVnd } from '@/lib/utils';
 import { bookingService } from '@/services/bookingService';
 import { petService } from '@/services/petService';
@@ -51,6 +52,7 @@ export function AdminBookingsClient() {
   const [statusFilter, setStatusFilter] = useState<'all' | BookingStatus>('all');
   const [drawerPet, setDrawerPet] = useState<PetProfileDto | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const toast = useToast();
 
   const loadData = useCallback(async () => {
     const [bRes, pRes] = await Promise.all([
@@ -85,7 +87,18 @@ export function AdminBookingsClient() {
   }, [bookings, typeFilter, statusFilter]);
 
   const handleStatusChange = async (id: string, status: BookingStatus) => {
-    await bookingService.updateStatus(id, status);
+    const res = await bookingService.updateStatus(id, status);
+    if (!res.success) {
+      toast.error(
+        res.message || 'Không thể cập nhật trạng thái lịch hẹn.',
+        'Cập nhật thất bại'
+      );
+      return;
+    }
+    toast.success(
+      `Đã chuyển lịch hẹn sang "${BOOKING_STATUS_META[status].label}".`,
+      'Đã cập nhật lịch hẹn'
+    );
   };
 
   const handleOpenPetProfile = async (booking: BookingDto) => {
@@ -101,6 +114,15 @@ export function AdminBookingsClient() {
     if (synced.success && synced.data) {
       setDrawerPet(synced.data);
       setDrawerOpen(true);
+      toast.info(
+        `Đã khởi tạo hồ sơ CRM cho bé ${booking.petName}.`,
+        'Đồng bộ Pet CRM'
+      );
+    } else {
+      toast.error(
+        synced.message || 'Không thể đồng bộ hồ sơ thú cưng.',
+        'Lỗi đồng bộ CRM'
+      );
     }
   };
 

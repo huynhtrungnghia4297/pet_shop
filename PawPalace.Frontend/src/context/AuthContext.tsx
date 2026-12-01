@@ -19,10 +19,13 @@ import type {
   LoginRequestDto,
   MemberDto,
   RegisterRequestDto,
+  UserRole,
 } from '@/types';
 
 interface AuthContextValue {
   member: MemberDto | null;
+  role: UserRole | null;
+  isAdmin: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (
@@ -83,9 +86,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMember(null);
   }, []);
 
+  const role: UserRole | null = member ? member.role ?? 'customer' : null;
+  const isAdmin = role === 'admin';
+
   const value = useMemo<AuthContextValue>(
     () => ({
       member,
+      role,
+      isAdmin,
       isAuthenticated: Boolean(member),
       isLoading,
       login,
@@ -94,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshMember,
     }),
-    [member, isLoading, login, register, loginDemo, logout, refreshMember]
+    [member, role, isAdmin, isLoading, login, register, loginDemo, logout, refreshMember]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

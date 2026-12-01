@@ -9,6 +9,7 @@ namespace PawPalace.Api.Services;
 public interface IJwtTokenService
 {
     (string Token, DateTime ExpiresAt) GenerateAdminToken(AdminUser user, string tenantKey);
+    (string Token, DateTime ExpiresAt) GenerateMemberToken(CustomerUser member, string tenantKey);
 }
 
 public sealed class JwtTokenService : IJwtTokenService
@@ -22,6 +23,42 @@ public sealed class JwtTokenService : IJwtTokenService
 
     public (string Token, DateTime ExpiresAt) GenerateAdminToken(AdminUser user, string tenantKey)
     {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.UniqueName, user.Username),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new(ClaimTypes.Name, user.FullName),
+            new(ClaimTypes.Role, "admin"),
+            new("admin_role", user.Role),
+            new("account_type", "admin"),
+            new("tenant_key", tenantKey),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+
+        return BuildSignedToken(claims);
+    }
+
+    public (string Token, DateTime ExpiresAt) GenerateMemberToken(CustomerUser member, string tenantKey)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, member.Id),
+            new(JwtRegisteredClaimNames.UniqueName, member.Phone),
+            new(JwtRegisteredClaimNames.Email, member.Email ?? string.Empty),
+            new(ClaimTypes.Name, member.FullName),
+            new(ClaimTypes.Role, "customer"),
+            new("account_type", "customer"),
+            new("member_code", member.MemberCode),
+            new("tenant_key", tenantKey),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+
+        return BuildSignedToken(claims);
+    }
+
+    private (string Token, DateTime ExpiresAt) BuildSignedToken(IEnumerable<Claim> claims)
+    {
         var secret = _configuration["Jwt:SecretKey"]
             ?? "PawPalace_SuperSecret_JWT_SigningKey_2026_MultiTenant_Min32Chars!";
         var issuer = _configuration["Jwt:Issuer"] ?? "PawPalace.Api";
@@ -31,17 +68,6 @@ public sealed class JwtTokenService : IJwtTokenService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var expiresAt = DateTime.UtcNow.AddMinutes(expireMinutes);
-
-        var claims = new List<Claim>
-        {
-            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.UniqueName, user.Username),
-            new(JwtRegisteredClaimNames.Email, user.Email),
-            new(ClaimTypes.Name, user.FullName),
-            new(ClaimTypes.Role, user.Role),
-            new("tenant_key", tenantKey),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-        };
 
         var token = new JwtSecurityToken(
             issuer: issuer,

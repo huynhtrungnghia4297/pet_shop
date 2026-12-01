@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  Check,
   ExternalLink,
   ImageIcon,
   Pencil,
@@ -13,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useToast } from '@/context/ToastContext';
 import { SAMPLE_PRODUCT_IMAGES } from '@/data/seedData';
 import {
   CATEGORY_LABELS,
@@ -78,17 +78,17 @@ export function AdminProductsClient() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  const [submitting, setSubmitting] = useState(false);
+  const toast = useToast();
 
   const loadProducts = useCallback(async () => {
     const res = await productService.getAll();
-    if (res.success) setProducts(res.data);
-  }, []);
+    if (res.success) {
+      setProducts(res.data);
+    } else if (res.message) {
+      toast.error(res.message, 'Không thể tải danh sách sản phẩm');
+    }
+  }, [toast]);
 
   useEffect(() => {
     void loadProducts();
@@ -159,11 +159,19 @@ export function AdminProductsClient() {
 
   const handleTogglePublish = async (product: ProductDto) => {
     const nextState = !product.isPublished;
-    await productService.togglePublish(product.id, nextState);
-    showToast(
+    const res = await productService.togglePublish(product.id, nextState);
+    if (!res.success) {
+      toast.error(
+        res.message || 'Không thể cập nhật trạng thái mở bán.',
+        'Cập nhật thất bại'
+      );
+      return;
+    }
+    toast.success(
       nextState
-        ? `Đã mở bán "${product.name}" trên trang khách hàng`
-        : `Đã ẩn "${product.name}" khỏi trang khách hàng`
+        ? `Đã mở bán "${product.name}" trên trang khách hàng.`
+        : `Đã ẩn "${product.name}" khỏi trang khách hàng.`,
+      'Đã đồng bộ Storefront'
     );
   };
 
@@ -171,43 +179,68 @@ export function AdminProductsClient() {
     if (!window.confirm(`Bạn có chắc muốn xóa sản phẩm "${product.name}"?`)) {
       return;
     }
-    await productService.remove(product.id);
-    showToast(`Đã xóa sản phẩm "${product.name}"`);
+    const res = await productService.remove(product.id);
+    if (!res.success) {
+      toast.error(
+        res.message || 'Không thể xóa sản phẩm này.',
+        'Xóa sản phẩm thất bại'
+      );
+      return;
+    }
+    toast.success(`Đã xóa sản phẩm "${product.name}".`, 'Xóa thành công');
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.imageUrl.trim()) return;
-
-    const payload: CreateProductDto = {
-      name: form.name.trim(),
-      slug: form.slug.trim() || slugifyVi(form.name),
-      sku: form.sku.trim() || undefined,
-      category: form.category,
-      petTarget: form.petTarget,
-      brand: form.brand.trim() || 'PawPalace Select',
-      price: Math.max(0, Number(form.price) || 0),
-      originalPrice: form.originalPrice
-        ? Math.max(0, Number(form.originalPrice))
-        : undefined,
-      stock: Math.max(0, Number(form.stock) || 0),
-      imageUrl: form.imageUrl.trim(),
-      shortDescription:
-        form.shortDescription.trim() || form.description.trim().slice(0, 140),
-      description: form.description.trim() || form.shortDescription.trim(),
-      isPublished: form.isPublished,
-      variants: form.variants.filter((v) => v.label.trim().length > 0),
-    };
-
-    if (editingId) {
-      await productService.update(editingId, payload);
-      showToast('Đã cập nhật sản phẩm và đồng bộ ra Storefront');
-    } else {
-      await productService.create(payload);
-      showToast('Đã thêm sản phẩm mới thành công');
+    if (!form.name.trim() || !form.imageUrl.trim()) {
+      toast.warning('Vui lòng nhập đầy đủ tên sản phẩm và đường dẫn ảnh.');
+      return;
     }
 
-    setModalOpen(false);
+    setSubmitting(true);
+    try {
+      const payload: CreateProductDto = {
+        name: form.name.trim(),
+        slug: form.slug.trim() || slugifyVi(form.name),
+        sku: form.sku.trim() || undefined,
+        category: form.category,
+        petTarget: form.petTarget,
+        brand: form.brand.trim() || 'PawPalace Select',
+        price: Math.max(0, Number(form.price) || 0),
+        originalPrice: form.originalPrice
+          ? Math.max(0, Number(form.originalPrice))
+          : undefined,
+        stock: Math.max(0, Number(form.stock) || 0),
+        imageUrl: form.imageUrl.trim(),
+        shortDescription:
+          form.shortDescription.trim() || form.description.trim().slice(0, 140),
+        description: form.description.trim() || form.shortDescription.trim(),
+        isPublished: form.isPublished,
+        variants: form.variants.filter((v) => v.label.trim().length > 0),
+      };
+
+      const res = editingId
+        ? await productService.update(editingId, payload)
+        : await productService.create(payload);
+
+      if (!res.success) {
+        toast.error(
+          res.message || 'Không thể lưu sản phẩm. Vui lòng kiểm tra lại thông tin.',
+          editingId ? 'Cập nhật thất bại' : 'Tạo sản phẩm thất bại'
+        );
+        return;
+      }
+
+      toast.success(
+        editingId
+          ? 'Đã cập nhật sản phẩm và đồng bộ ra Storefront.'
+          : 'Đã thêm sản phẩm mới vào hệ thống.',
+        editingId ? 'Cập nhật thành công' : 'Tạo sản phẩm thành công'
+      );
+      setModalOpen(false);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const addVariantRow = () => {
@@ -268,14 +301,6 @@ export function AdminProductsClient() {
           <span>Thêm sản phẩm mới</span>
         </button>
       </div>
-
-      {/* Sync Toast */}
-      {toastMessage && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          <Check className="h-4 w-4 text-emerald-600" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Filter Bar */}
       <div className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft sm:grid-cols-12">
@@ -780,9 +805,14 @@ export function AdminProductsClient() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-teal-600 px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-teal-700"
+                  disabled={submitting}
+                  className="rounded-xl bg-teal-600 px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-60"
                 >
-                  {editingId ? 'Lưu thay đổi' : 'Tạo sản phẩm'}
+                  {submitting
+                    ? 'Đang lưu...'
+                    : editingId
+                      ? 'Lưu thay đổi'
+                      : 'Tạo sản phẩm'}
                 </button>
               </div>
             </form>

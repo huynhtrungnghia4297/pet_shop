@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { ChevronDown, ChevronUp, MapPin, Phone, ShoppingBag } from 'lucide-react';
+import { useToast } from '@/context/ToastContext';
 import { formatDateVi, formatVnd, ORDER_STATUS_META } from '@/lib/utils';
 import { orderService } from '@/services/orderService';
 import type { OrderDto, OrderStatus } from '@/types';
@@ -18,6 +19,7 @@ export function AdminOrdersClient() {
   const [orders, setOrders] = useState<OrderDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const toast = useToast();
 
   const loadOrders = useCallback(async () => {
     const res = await orderService.getAll();
@@ -40,7 +42,18 @@ export function AdminOrdersClient() {
   }, [orders, statusFilter]);
 
   const handleStatusChange = async (id: string, status: OrderStatus) => {
-    await orderService.updateStatus(id, status);
+    const res = await orderService.updateStatus(id, status);
+    if (!res.success) {
+      toast.error(
+        res.message || 'Không thể cập nhật trạng thái đơn hàng.',
+        'Cập nhật đơn hàng thất bại'
+      );
+      return;
+    }
+    toast.success(
+      `Đã chuyển đơn hàng sang trạng thái "${ORDER_STATUS_META[status].label}".`,
+      'Cập nhật đơn hàng thành công'
+    );
   };
 
   return (

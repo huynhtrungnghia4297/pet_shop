@@ -5,18 +5,24 @@ import type {
   MemberDto,
   MemberTier,
   RegisterRequestDto,
+  UserRole,
 } from '@/types';
 import {
   buildApiResponse,
   fetchApi,
+  getStoredAuthToken,
+  MEMBER_SESSION_STORAGE_KEY,
   MOCK_MODE,
+  notifyDataSync,
   readLocalRepository,
+  setAdminAuthToken,
+  setRoleCookie,
   subscribeDataSync,
   writeLocalRepository,
 } from './apiClient';
 
 export const MEMBERS_STORAGE_KEY = 'pawpalace_members_v1';
-export const AUTH_SESSION_STORAGE_KEY = 'pawpalace_auth_session_v1';
+export const AUTH_SESSION_STORAGE_KEY = MEMBER_SESSION_STORAGE_KEY;
 
 interface StoredMemberRecord extends MemberDto {
   password: string;
@@ -86,6 +92,7 @@ const SEED_MEMBERS: StoredMemberRecord[] = [
     points: 150,
     tier: 'Silver',
     discountPercent: 5,
+    role: 'member',
     joinedAt: '2026-10-15T09:00:00Z',
     pointHistory: [
       {
@@ -122,6 +129,69 @@ function stripPassword(record: StoredMemberRecord): MemberDto {
   return member;
 }
 
+function resolveUserRole(session: AuthResponseDto): UserRole {
+  const rawRole = session.role || session.member?.role || session.user?.role;
+  return rawRole === 'admin' ? 'admin' : 'customer';
+}
+
+function persistAuthSession(session: AuthResponseDto): AuthResponseDto {
+  const role = resolveUserRole(session);
+  const accessToken = session.accessToken || session.token || '';
+  const normalizedMember: MemberDto = {
+    ...session.member,
+    role,
+    pointHistory: session.member?.pointHistory ?? [],
+  };
+
+  const normalizedSession: AuthResponseDto = {
+    ...session,
+    role,
+    accessToken,
+    token: accessToken,
+    member: normalizedMember,
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        AUTH_SESSION_STORAGE_KEY,
+        JSON.stringify(normalizedSession)
+      );
+      setAdminAuthToken(role === 'admin' ? accessToken : null);
+      setRoleCookie(role);
+      notifyDataSync(AUTH_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  return normalizedSession;
+}
+
+export function clearAuthSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+    setAdminAuthToken(null);
+    setRoleCookie(null);
+    notifyDataSync(AUTH_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readCachedSession(): AuthResponseDto | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthResponseDto;
+    return parsed?.member ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 interface IAuthRepository {
   login(payload: LoginRequestDto): Promise<ApiResponse<AuthResponseDto | null>>;
   register(
@@ -133,12 +203,40 @@ interface IAuthRepository {
 
 const mockAuthRepository: IAuthRepository = {
   async login(payload: LoginRequestDto) {
+    const normalizedId = payload.identifier.trim().toLowerCase();
+
+    if (
+      (normalizedId === 'admin' ||
+        normalizedId === 'admin@pawpalace.vn' ||
+        normalizedId === '02838886868') &&
+      (payload.password === 'Admin@123' || payload.password === 'admin')
+    ) {
+      const adminMember: MemberDto = {
+        id: 'admin-mock-01',
+        memberCode: 'PP-ADMIN',
+        fullName: 'Quản trị viên PawPalace',
+        phone: '02838886868',
+        email: 'admin@pawpalace.vn',
+        points: 2000,
+        tier: 'Diamond',
+        discountPercent: 15,
+        role: 'admin',
+        joinedAt: new Date().toISOString(),
+        pointHistory: [],
+      };
+      const session = persistAuthSession({
+        member: adminMember,
+        role: 'admin',
+        accessToken: `mock-admin-jwt-${Date.now()}`,
+      });
+      return buildApiResponse(session, 'Chào mừng Quản trị viên PawPalace!');
+    }
+
     const members = readLocalRepository<StoredMemberRecord[]>(
       MEMBERS_STORAGE_KEY,
       SEED_MEMBERS
     );
 
-    const normalizedId = payload.identifier.trim().toLowerCase();
     const matched = members.find(
       (m) =>
         (m.phone.toLowerCase() === normalizedId ||
@@ -149,17 +247,17 @@ const mockAuthRepository: IAuthRepository = {
     if (!matched) {
       return buildApiResponse(
         null,
-        'Số điện thoại/Email hoặc mật khẩu không chính xác.',
+        'Tài khoản hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.',
         false
       );
     }
 
     const member = stripPassword(matched);
-    const session: AuthResponseDto = {
-      member,
+    const session = persistAuthSession({
+      member: { ...member, role: 'member' },
+      role: 'member',
       accessToken: `mock-jwt-${member.id}-${Date.now()}`,
-    };
-    writeLocalRepository(AUTH_SESSION_STORAGE_KEY, session);
+    });
     return buildApiResponse(session, 'Đăng nhập thành công');
   },
 
@@ -208,6 +306,7 @@ const mockAuthRepository: IAuthRepository = {
       points: welcomePoints,
       tier,
       discountPercent,
+      role: 'member',
       joinedAt: now,
       pointHistory: [
         {
@@ -224,11 +323,11 @@ const mockAuthRepository: IAuthRepository = {
     writeLocalRepository(MEMBERS_STORAGE_KEY, [newRecord, ...members]);
 
     const member = stripPassword(newRecord);
-    const session: AuthResponseDto = {
+    const session = persistAuthSession({
       member,
+      role: 'member',
       accessToken: `mock-jwt-${member.id}-${Date.now()}`,
-    };
-    writeLocalRepository(AUTH_SESSION_STORAGE_KEY, session);
+    });
     return buildApiResponse(
       session,
       'Đăng ký thành công! Bạn được tặng 100 điểm thưởng chào mừng.'
@@ -236,61 +335,105 @@ const mockAuthRepository: IAuthRepository = {
   },
 
   async getCurrentMember() {
-    if (typeof window === 'undefined') {
+    const session = readCachedSession();
+    if (!session?.member) {
       return buildApiResponse(null, 'Chưa đăng nhập', true);
     }
-    try {
-      const raw = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
-      if (!raw) return buildApiResponse(null, 'Chưa đăng nhập', true);
-      const session = JSON.parse(raw) as AuthResponseDto;
-      if (!session?.member) {
-        return buildApiResponse(null, 'Chưa đăng nhập', true);
-      }
 
-      // Sync latest member record from members repository if present
-      const members = readLocalRepository<StoredMemberRecord[]>(
-        MEMBERS_STORAGE_KEY,
-        SEED_MEMBERS
-      );
-      const latest = members.find((m) => m.id === session.member.id);
+    if (session.role === 'admin' || session.member.role === 'admin') {
       return buildApiResponse(
-        latest ? stripPassword(latest) : session.member,
-        'Lấy thông tin thành viên thành công'
+        { ...session.member, role: 'admin' },
+        'Lấy thông tin quản trị viên thành công'
       );
-    } catch {
-      return buildApiResponse(null, 'Chưa đăng nhập', true);
     }
+
+    const members = readLocalRepository<StoredMemberRecord[]>(
+      MEMBERS_STORAGE_KEY,
+      SEED_MEMBERS
+    );
+    const latest = members.find((m) => m.id === session.member.id);
+    return buildApiResponse(
+      latest ? stripPassword(latest) : session.member,
+      'Lấy thông tin thành viên thành công'
+    );
   },
 
   async logout() {
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-      window.dispatchEvent(
-        new CustomEvent('pawpalace:data-updated', {
-          detail: { key: AUTH_SESSION_STORAGE_KEY },
-        })
-      );
-    }
+    clearAuthSession();
     return buildApiResponse(true, 'Đã đăng xuất');
   },
 };
 
 const apiAuthRepository: IAuthRepository = {
-  login: (payload) =>
-    fetchApi<AuthResponseDto | null>('/auth/login', {
+  async login(payload) {
+    const res = await fetchApi<AuthResponseDto | null>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  register: (payload) =>
-    fetchApi<AuthResponseDto | null>('/auth/register', {
+    });
+
+    if (res.success && res.data) {
+      const saved = persistAuthSession(res.data);
+      return { ...res, data: saved };
+    }
+    return res;
+  },
+
+  async register(payload) {
+    const res = await fetchApi<AuthResponseDto | null>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-  getCurrentMember: () => fetchApi<MemberDto | null>('/auth/me'),
-  logout: () =>
-    fetchApi<boolean>('/auth/logout', {
-      method: 'POST',
-    }),
+    });
+
+    if (res.success && res.data) {
+      const saved = persistAuthSession(res.data);
+      return { ...res, data: saved };
+    }
+    return res;
+  },
+
+  async getCurrentMember() {
+    const token = getStoredAuthToken();
+    if (!token) {
+      return buildApiResponse(null, 'Chưa đăng nhập', true);
+    }
+
+    const res = await fetchApi<MemberDto | null>('/auth/me');
+    if (res.success && res.data) {
+      const cached = readCachedSession();
+      persistAuthSession({
+        member: res.data,
+        role: res.data.role || cached?.role || 'member',
+        accessToken: token,
+        token,
+        user: cached?.user,
+      });
+      return res;
+    }
+
+    // Only clear session if token was rejected (not temporary network outage)
+    if (res.message && !res.message.includes('Không thể kết nối')) {
+      clearAuthSession();
+      return buildApiResponse(null, 'Phiên đăng nhập đã hết hạn', false);
+    }
+
+    const cached = readCachedSession();
+    return buildApiResponse(
+      cached?.member ?? null,
+      cached?.member ? 'Đang dùng phiên lưu tạm' : 'Chưa đăng nhập',
+      Boolean(cached?.member)
+    );
+  },
+
+  async logout() {
+    const token = getStoredAuthToken();
+    clearAuthSession();
+    if (token) {
+      await fetchApi<boolean>('/auth/logout', { method: 'POST' }).catch(
+        () => null
+      );
+    }
+    return buildApiResponse(true, 'Đã đăng xuất thành công');
+  },
 };
 
 export const authService = {

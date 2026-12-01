@@ -8,17 +8,43 @@
   }
 
   body {
-    background-color: #f8fafc;
+    background-color: #f0f6fa;
     color: #0f172a;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 }
 
 @layer utilities {
-  /* Subtle Dot Grid pattern to add tactile depth along side margins */
+  /* Layered cool-tone mesh backgrounds (Ice Blue, Pale Mint, Pastel Sky) */
+  .bg-cool-mesh-hero {
+    background-color: #f0f6fa;
+    background-image:
+      radial-gradient(at 8% 12%, rgba(224, 242, 254, 0.95) 0px, transparent 52%),
+      radial-gradient(at 92% 10%, rgba(204, 251, 241, 0.85) 0px, transparent 48%),
+      radial-gradient(at 52% 88%, rgba(219, 234, 254, 0.85) 0px, transparent 55%),
+      linear-gradient(180deg, #ebf5fc 0%, #f0f6fa 55%, #e8f3fa 100%);
+  }
+
+  .bg-cool-mesh-soft {
+    background-color: #edf5fa;
+    background-image:
+      radial-gradient(at 14% 20%, rgba(224, 242, 254, 0.8) 0px, transparent 48%),
+      radial-gradient(at 88% 75%, rgba(204, 251, 241, 0.7) 0px, transparent 50%),
+      linear-gradient(180deg, #f0f6fa 0%, #eaf3fa 50%, #f0f6fa 100%);
+  }
+
+  .bg-cool-mesh-mint {
+    background-color: #ecf7f8;
+    background-image:
+      radial-gradient(at 85% 18%, rgba(204, 251, 241, 0.78) 0px, transparent 50%),
+      radial-gradient(at 15% 82%, rgba(219, 234, 254, 0.82) 0px, transparent 52%),
+      linear-gradient(180deg, #f0f6fa 0%, #ebf6f8 50%, #eef5fb 100%);
+  }
+
+  /* Subtle Dot Grid patterns to add tactile depth */
   .bg-paw-dot-grid {
     background-image: radial-gradient(
-      rgba(13, 148, 136, 0.24) 1.25px,
+      rgba(2, 132, 199, 0.18) 1.25px,
       transparent 1.25px
     );
     background-size: 24px 24px;
@@ -26,33 +52,62 @@
 
   .bg-paw-dot-grid-indigo {
     background-image: radial-gradient(
-      rgba(79, 70, 229, 0.18) 1.25px,
+      rgba(13, 148, 136, 0.18) 1.25px,
       transparent 1.25px
     );
     background-size: 26px 26px;
   }
 
+  /* High-contrast crisp white & frosted glass cards for Home Page */
+  .home-card-surface {
+    @apply border border-sky-200/80 bg-white transition-all duration-300;
+    box-shadow:
+      0 14px 36px -10px rgba(12, 74, 110, 0.08),
+      0 4px 12px -4px rgba(15, 23, 42, 0.04);
+  }
+
+  .home-card-surface:hover {
+    @apply border-sky-300/90;
+    box-shadow:
+      0 22px 48px -12px rgba(2, 132, 199, 0.16),
+      0 8px 20px -6px rgba(13, 148, 136, 0.1);
+  }
+
+  .home-card-glass {
+    @apply border border-sky-200/80 bg-white/85 backdrop-blur-md transition-all duration-300;
+    box-shadow:
+      0 14px 36px -10px rgba(12, 74, 110, 0.09),
+      0 4px 12px -4px rgba(15, 23, 42, 0.04);
+  }
+
+  .home-card-glass:hover {
+    @apply border-sky-300 bg-white/95;
+    box-shadow:
+      0 22px 48px -12px rgba(2, 132, 199, 0.16),
+      0 8px 20px -6px rgba(13, 148, 136, 0.1);
+  }
+
   /* High-contrast elevated white card surface with layered cool-tinted shadow */
   .surface-card-elevated {
-    @apply border border-teal-500/15 bg-white/95 ring-1 ring-white/80 transition-all duration-300;
+    @apply border border-sky-200/80 bg-white/95 ring-1 ring-white/90 transition-all duration-300;
     box-shadow:
-      0 20px 50px -12px rgba(13, 148, 136, 0.12),
+      0 16px 40px -12px rgba(12, 74, 110, 0.1),
       0 4px 14px -4px rgba(15, 23, 42, 0.05);
   }
 
   .surface-card-elevated:hover {
-    @apply border-teal-500/30;
+    @apply border-sky-300/90;
     box-shadow:
-      0 26px 60px -12px rgba(13, 148, 136, 0.18),
-      0 10px 24px -8px rgba(79, 70, 229, 0.1);
+      0 24px 52px -12px rgba(2, 132, 199, 0.16),
+      0 10px 24px -8px rgba(13, 148, 136, 0.1);
   }
 
   /* Frosted 3D glass badge for floating ambient callouts */
   .glass-badge-3d {
-    @apply border border-teal-100/90 bg-white/90 ring-1 ring-white/80 backdrop-blur-md;
+    @apply border border-sky-200/90 bg-white/90 ring-1 ring-white backdrop-blur-md;
     box-shadow:
-      0 18px 40px -10px rgba(13, 148, 136, 0.22),
-      0 6px 16px -6px rgba(79, 70, 229, 0.14);
+      0 18px 40px -10px rgba(2, 132, 199, 0.2),
+      0 6px 16px -6px rgba(13, 148, 136, 0.14);
   }
 
   .animate-shimmer-text {

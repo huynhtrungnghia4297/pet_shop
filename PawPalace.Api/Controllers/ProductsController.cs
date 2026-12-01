@@ -22,7 +22,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     /// <summary>
-    /// Lấy danh sách sản phẩm kèm variants. Hỗ trợ lọc theo category, species/petTarget, search, publishedOnly/isPublished.
+    /// Lấy danh sách sản phẩm kèm variants. Hỗ trợ lọc theo category, species/petTarget, search, priceRange, sortBy, publishedOnly/isPublished và phân trang tùy chọn (page/pageSize).
     /// </summary>
     [HttpGet]
     public async Task<ActionResult<ApiResponse<List<ProductDto>>>> GetAll(
@@ -30,9 +30,13 @@ public sealed class ProductsController : ControllerBase
         [FromQuery] string? species,
         [FromQuery] string? petTarget,
         [FromQuery] string? search,
+        [FromQuery] string? priceRange,
+        [FromQuery] string? sortBy,
         [FromQuery] bool? publishedOnly,
         [FromQuery] bool? isPublished,
-        CancellationToken cancellationToken)
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken cancellationToken = default)
     {
         var query = _db.Products
             .AsNoTracking()
@@ -58,9 +62,26 @@ public sealed class ProductsController : ControllerBase
         var targetFilter = !string.IsNullOrWhiteSpace(species) ? species : petTarget;
         if (!string.IsNullOrWhiteSpace(targetFilter) &&
             !string.Equals(targetFilter, "all", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(targetFilter, "any", StringComparison.OrdinalIgnoreCase) &&
             Enum.TryParse<PetTarget>(targetFilter.Trim(), true, out var parsedTarget))
         {
             query = query.Where(p => p.PetTarget == parsedTarget || p.PetTarget == PetTarget.All);
+        }
+
+        if (!string.IsNullOrWhiteSpace(priceRange))
+        {
+            switch (priceRange.Trim().ToLowerInvariant())
+            {
+                case "under200":
+                    query = query.Where(p => p.Price < 200000m);
+                    break;
+                case "200to400":
+                    query = query.Where(p => p.Price >= 200000m && p.Price <= 400000m);
+                    break;
+                case "over400":
+                    query = query.Where(p => p.Price > 400000m);
+                    break;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -73,9 +94,26 @@ public sealed class ProductsController : ControllerBase
                 p.ShortDescription.ToLower().Contains(kw));
         }
 
-        var items = await query
-            .OrderByDescending(p => p.CreatedAt)
-            .ToListAsync(cancellationToken);
+        var ordered = (sortBy ?? "newest").Trim().ToLowerInvariant() switch
+        {
+            "price_asc" => query.OrderBy(p => p.Price).ThenByDescending(p => p.CreatedAt),
+            "price_desc" => query.OrderByDescending(p => p.Price).ThenByDescending(p => p.CreatedAt),
+            _ => query.OrderByDescending(p => p.CreatedAt)
+        };
+
+        var totalCount = await ordered.CountAsync(cancellationToken);
+        Response.Headers["X-Total-Count"] = totalCount.ToString();
+
+        IQueryable<Product> finalQuery = ordered;
+        if (page.HasValue && pageSize.HasValue && page.Value > 0 && pageSize.Value > 0)
+        {
+            var clampedSize = Math.Clamp(pageSize.Value, 1, 100);
+            finalQuery = ordered
+                .Skip((page.Value - 1) * clampedSize)
+                .Take(clampedSize);
+        }
+
+        var items = await finalQuery.ToListAsync(cancellationToken);
 
         var dtos = items.Select(p => p.ToDto()).ToList();
         return Ok(ApiResponse<List<ProductDto>>.Ok(dtos, "Lấy danh sách sản phẩm thành công"));

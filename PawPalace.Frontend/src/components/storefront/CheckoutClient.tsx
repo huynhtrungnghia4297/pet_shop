@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  AlertCircle,
   CheckCircle2,
   CreditCard,
   MapPin,
@@ -15,6 +16,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useCart } from '@/context/CartContext';
+import { useToast } from '@/context/ToastContext';
 import { formatVnd } from '@/lib/utils';
 import { orderService } from '@/services/orderService';
 import type { OrderDto } from '@/types';
@@ -40,7 +42,9 @@ type CheckoutFormValues = z.infer<typeof checkoutSchema>;
 
 export function CheckoutClient() {
   const { items, subtotal, shippingFee, totalAmount, clearCart } = useCart();
+  const toast = useToast();
   const [createdOrder, setCreatedOrder] = useState<OrderDto | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const {
@@ -63,6 +67,7 @@ export function CheckoutClient() {
 
   const onSubmit = async (values: CheckoutFormValues) => {
     if (items.length === 0) return;
+    setSubmitError(null);
     setSubmitting(true);
     try {
       const res = await orderService.create({
@@ -85,9 +90,18 @@ export function CheckoutClient() {
         totalAmount,
       });
 
-      if (res.success) {
+      if (res.success && res.data) {
         setCreatedOrder(res.data);
         clearCart();
+        toast.success(
+          `Đơn hàng ${res.data.orderCode} đã được tiếp nhận thành công!`,
+          'Đặt hàng thành công'
+        );
+      } else {
+        const msg =
+          res.message || 'Không thể tạo đơn hàng lúc này. Vui lòng thử lại.';
+        setSubmitError(msg);
+        toast.error(msg, 'Đặt hàng thất bại');
       }
     } finally {
       setSubmitting(false);
@@ -425,6 +439,16 @@ export function CheckoutClient() {
                 <span className="text-teal-700">{formatVnd(totalAmount)}</span>
               </div>
             </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="mt-4 flex items-start gap-2 rounded-2xl border border-rose-200/90 bg-rose-50/90 px-3.5 py-2.5 text-xs font-semibold text-rose-800"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span>{submitError}</span>
+              </div>
+            )}
 
             <button
               type="submit"

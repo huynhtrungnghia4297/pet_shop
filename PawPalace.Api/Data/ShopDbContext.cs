@@ -43,8 +43,9 @@ public class ShopDbContext : DbContext
     public DbSet<PetProfile> PetProfiles => Set<PetProfile>();
     public DbSet<PetVisitLog> PetVisitLogs => Set<PetVisitLog>();
 
-    // Nhóm Quản trị
+    // Nhóm Quản trị & Thành viên
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<CustomerUser> CustomerUsers => Set<CustomerUser>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -309,6 +310,7 @@ public class ShopDbContext : DbContext
 
             entity.Property(a => a.Username).IsRequired().HasMaxLength(100);
             entity.Property(a => a.Email).IsRequired().HasMaxLength(255);
+            entity.Property(a => a.Phone).HasMaxLength(30);
             entity.Property(a => a.PasswordHash).IsRequired().HasMaxLength(500);
             entity.Property(a => a.FullName).IsRequired().HasMaxLength(200);
             entity.Property(a => a.Role).IsRequired().HasMaxLength(50);
@@ -316,6 +318,34 @@ public class ShopDbContext : DbContext
 
             entity.HasIndex(a => a.Username).IsUnique();
             entity.HasIndex(a => a.Email).IsUnique();
+            entity.HasIndex(a => a.Phone);
+        });
+
+        // 11. CustomerUsers (PawPalace Member Club)
+        modelBuilder.Entity<CustomerUser>(entity =>
+        {
+            entity.ToTable("CustomerUsers");
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Id).HasMaxLength(64);
+            entity.Property(c => c.MemberCode).IsRequired().HasMaxLength(50);
+            entity.Property(c => c.FullName).IsRequired().HasMaxLength(200);
+            entity.Property(c => c.Phone).IsRequired().HasMaxLength(30);
+            entity.Property(c => c.Email).HasMaxLength(255);
+            entity.Property(c => c.PasswordHash).IsRequired().HasMaxLength(500);
+            entity.Property(c => c.PetName).HasMaxLength(100);
+            entity.Property(c => c.PetSpecies).HasConversion(petSpeciesConverter).HasMaxLength(20);
+            entity.Property(c => c.Tier).IsRequired().HasMaxLength(30);
+            entity.Property(c => c.IsActive).HasDefaultValue(true);
+
+            entity.Property(c => c.PointHistory)
+                .HasColumnType("jsonb")
+                .HasConversion(CreateJsonbConverter<List<MemberPointHistoryItem>>())
+                .Metadata.SetValueComparer(CreateJsonbComparer<List<MemberPointHistoryItem>>());
+
+            entity.HasIndex(c => c.MemberCode).IsUnique();
+            entity.HasIndex(c => c.Phone).IsUnique();
+            entity.HasIndex(c => c.Email);
         });
     }
 
